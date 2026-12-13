@@ -9,7 +9,7 @@ fn bm_fp_crossbow_pose(
     use bodymotion::glue as glue;
     if render.hand != horizon_client::first_person::Hand::Off
         || render.swing >= 0.001
-        || !glue::settings().offhand_hiding
+        || !glue::offhand_hiding()
     {
         return;
     }

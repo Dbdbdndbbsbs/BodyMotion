@@ -11,7 +11,12 @@ fn bm_held_map(
     out: &mut Vec<crate::mesher::Vertex>,
 ) {
     use bodymotion::glue as glue;
-    if !glue::settings().maps {
+    if !glue::maps_enabled() {
+        return;
+    }
+    // The inventory and creative screens draw the held item as part of their
+    // picture; there the vanilla icon is kept instead of the 3D board.
+    if crate::game::native_bm_anim::picture_screen(game) {
         return;
     }
     if &*mob.kind.id != "minecraft:player"
@@ -61,7 +66,7 @@ fn bm_held_map(
             continue;
         }
         let left = off_hand != mob.main_arm_left();
-        let stack = if local_player {
+        let stack: &crate::items::ItemStack = if local_player {
             let Some(stack) = game.__horizon_mixins_bodymotion_stack_in(if off_hand {
                 super::shield::OFFHAND_SLOT
             } else {
@@ -69,25 +74,42 @@ fn bm_held_map(
             }) else {
                 continue;
             };
-            stack.clone()
+            stack
         } else {
-            let Some(stack) =
-                horizon_client_lib::mobs::render::held_item_stack(&mob.extra, off_hand)
-            else {
+            let slot = if off_hand {
+                horizon_items::equipment::OFFHAND
+            } else {
+                horizon_items::equipment::MAINHAND
+            };
+            let Some(stack) = mob.extra.slot_stack(slot) else {
                 continue;
             };
             stack
         };
         let main_hand = !off_hand;
-        // While a special pose (swimming, elytra, falling) is active, the map
-        // rides the hand like any held item, one-handed, so the arm keeps its
-        // own animation and the map stays fixed in the palm. `in_water` is
-        // true already while entering the water, before the swim amount builds
-        // up, so the map never detaches mid-transition.
-        let swimming = mob.extra.swim.in_water
-            || mob.extra.swim.amount(alpha as f32) > 0.0;
+        // While a Body Motion animation claims the arms (swimming, elytra,
+        // falling, climbing, riding, eating, ...), the map rides the hand like
+        // any held item, one-handed, so the arm keeps its own animation and the
+        // map stays fixed in the palm. The model's captured state knows which
+        // animation is active; the mob's own fields are the fallback for
+        // previews that carry no captured state. The swim amount, not
+        // `in_water`, says whether the player is actually swimming: floating
+        // or wading keeps the two-handed land pose.
+        let swimming = mob.extra.swim.amount(alpha as f32) > 0.0;
         let falling = !mob.on_ground && mob.velocity.y < -0.5;
         let special = swimming || mob.extra.fall_flying || falling;
+        let captured = mob.emote.as_ref().and_then(|pose| {
+            (&**pose as &dyn core::any::Any)
+                .downcast_ref::<crate::game::native_bm_anim::BmPose>()
+                .map(|pose| &pose.0)
+        });
+        let rides = captured.map_or(special, crate::game::native_bm_anim::map_rides_hand);
+        // Only the poses that throw the arm around (swimming, elytra, the
+        // falling flail) strap the board to the hand's own axes. The calmer
+        // poses (riding, rowing, climbing, eating) keep the board's usual
+        // one-handed pose, upright on the body like a map in the other hand;
+        // strapping it there would lay it flat along a bent wrist.
+        let strapped = rides && special;
         let off_hand_empty = main_hand && mob.extra.off_hand_id().is_none();
         let two_handed = main_hand && off_hand_empty;
         // A map in the other hand too: spread the two apart.
@@ -108,17 +130,18 @@ fn bm_held_map(
         let yaw = horizon_client_lib::mobs::anim::body_rot(mob, alpha as f32);
         let pitch = mob.previous_head_pitch
             + (mob.head_pitch - mob.previous_head_pitch) * alpha as f32;
+        // Any of those animations takes the hands, so a board that would span
+        // the body is carried one-handed in its own hand, small like a
+        // one-handed map.
+        let board_two_handed = two_handed && !rides;
         let m = crate::game::native_bm_render::held_map_matrix(
             hand,
-            two_handed,
+            board_two_handed,
             other_map,
             left,
             yaw,
             pitch,
-            // Underwater a two-handed board keeps its land pose and size: both
-            // hands hold it, so it is not strapped to a single hand. Elytra and
-            // falling have no free hands, so there it rides the hand.
-            special && !(swimming && two_handed),
+            strapped,
         );
         let Some(id) = stack.data().and_then(|d| d.map_id) else {
             continue;

@@ -6,7 +6,7 @@ fn bm_bed_items(
     mob: &horizon_client_lib::mobs::Mob,
 ) -> core::ops::ControlFlow<()> {
     use bodymotion::glue as glue;
-    if !glue::settings().dont_hold_items_in_bed {
+    if !glue::dont_hold_items_in_bed() {
         return core::ops::ControlFlow::Continue(());
     }
     if horizon_client_lib::mobs::villager::sleep_pose(mob).is_some() {

@@ -325,11 +325,23 @@ pub fn horse_stand() -> f32 {
 pub fn horse_pump() -> f32 {
     HORSE_PUMP.with(|c| c.get())
 }
-pub fn set_holding_list(list: Vec<String>) {
-    HOLDING_LIST.with(|c| *c.borrow_mut() = list);
+pub fn set_holding_list(list: &[String]) {
+    HOLDING_LIST.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_slice() != list {
+            c.clear();
+            c.extend_from_slice(list);
+        }
+    });
 }
-pub fn set_lantern_list(list: Vec<String>) {
-    LANTERN_LIST.with(|c| *c.borrow_mut() = list);
+pub fn set_lantern_list(list: &[String]) {
+    LANTERN_LIST.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_slice() != list {
+            c.clear();
+            c.extend_from_slice(list);
+        }
+    });
 }
 /// Forget per-mob state for entities that left the world this frame.
 pub fn prune_stale(alive: &crate::fast_hash::FxHashSet<u32>) {
@@ -380,12 +392,14 @@ fn rowing_time(paddling: bool, paddle: f32, partial: f32) -> f32 {
 /// the age it happened at.
 pub fn update_hands(age: f32, main: Option<Arc<str>>, off: Option<Arc<str>>) {
     HANDS.with(|h| {
-        let (last_main, last_off) = h.borrow().clone();
-        if last_main != last_off
-            && main == last_off
-            && off == last_main
-            && (main.is_some() || off.is_some())
-        {
+        let traded = {
+            let last = h.borrow();
+            last.0 != last.1
+                && main == last.1
+                && off == last.0
+                && (main.is_some() || off.is_some())
+        };
+        if traded {
             SWAP_AT.with(|c| c.set(age));
         }
         *h.borrow_mut() = (main, off);
@@ -720,8 +734,10 @@ impl BmState {
         let horse = HORSE_RIDERS.with(|c| c.borrow().contains(&m.id));
         let horse_walk = HORSE_WALK.with(|c| c.get());
         let horse_standing = HORSE_STANDING.with(|c| c.get());
-        // The social poses' raycast is the frame hook's (local player only).
-        let hug = LOCAL_HUG.with(|c| c.get());
+        // The social poses' raycast is the frame hook's (local player only):
+        // only the player who aims and holds the middle button hugs, other
+        // players keep their own pose.
+        let hug = is_local && LOCAL_HUG.with(|c| c.get());
         let pet = LOCAL_PET.with(|c| c.get());
         let pet_target = if is_local && is_player && pet {
             LOCAL_PET_TARGET.with(|c| {
@@ -864,7 +880,17 @@ pub struct Poses {
 }
 
 fn part_index(name: &str) -> Option<usize> {
-    crate::mobs::anim::BODY_PARTS.iter().position(|p| *p == name)
+    // The same order as `BODY_PARTS`; a match keeps the per-limb writes out
+    // of the string comparisons the linear lookup did.
+    match name {
+        "head" => Some(0),
+        "body" => Some(1),
+        "right_arm" => Some(2),
+        "left_arm" => Some(3),
+        "right_leg" => Some(4),
+        "left_leg" => Some(5),
+        _ => None,
+    }
 }
 
 impl Poses {
@@ -905,6 +931,31 @@ impl crate::mobs::anim::BodyPose for BmPose {
     }
 }
 
+/// Whether the game is drawing its inventory or creative picture of the
+/// player (`draw_player_preview`). That picture must show the game's own
+/// standing model: the pose the frame hook captured from the world (swimming,
+/// eating, falling, riding) would otherwise be drawn inside the screen's box
+/// and put the body at the wrong angle, and the mod's 3D held items belong in
+/// the world rather than in the picture.
+pub fn picture_screen(game: &crate::game::Game<'_>) -> bool {
+    matches!(
+        game.screen,
+        crate::game::Screen::Inventory | crate::game::Screen::Creative
+    )
+}
+
+/// Drop this mod's pose from `m`, leaving Horizon's own emote alone. Used by
+/// the inventory and creative pictures, which draw `player_model` directly.
+pub fn clear_emote(m: &mut Mob) {
+    let ours = m
+        .emote
+        .as_ref()
+        .is_some_and(|p| (&**p as &dyn std::any::Any).is::<BmPose>());
+    if ours {
+        m.emote = None;
+    }
+}
+
 /// Capture `m`'s state at `alpha` and hand it to the model as its pose. Horizon's
 /// own emote poses are left alone; own is dropped when it is off.
 pub fn set_emote(m: &mut Mob, alpha: f32) {
@@ -923,6 +974,17 @@ pub fn set_emote(m: &mut Mob, alpha: f32) {
         return;
     }
     let st = BmState::capture(m, &crate::mobs::anim::state(m, alpha));
+    // Reuse the pose the model already holds when this mod owns it and
+    // nothing else kept a reference: the frame hook runs every frame, and a
+    // fresh `Arc` per mob per frame is needless allocation churn.
+    if ours
+        && let Some(slot) = m.emote.as_mut()
+        && let Some(pose) = Arc::get_mut(slot)
+            .and_then(|pose| (&mut *pose as &mut dyn std::any::Any).downcast_mut::<BmPose>())
+    {
+        pose.0 = st;
+        return;
+    }
     m.emote = Some(Arc::new(BmPose(st)) as Arc<dyn crate::mobs::anim::BodyPose>);
 }
 
@@ -944,6 +1006,60 @@ fn wrap_deg(a: f32) -> f32 {
         a += std::f32::consts::TAU;
     }
     a - std::f32::consts::PI
+}
+
+/// Whether a Body Motion animation other than Map Holding drives this
+/// player's arms: swimming, elytra, falling, climbing, riding, eating, the
+/// social poses and the rest. The held map then rides one hand instead of the
+/// two-handed board. Mirrors `apply_all`'s order and each animation's own
+/// switch, so the board changes exactly when the player sees another pose.
+pub fn map_rides_hand(st: &BmState) -> bool {
+    if !st.is_player || st.dying || st.spin_attack {
+        return true;
+    }
+    if st.fall_flying || (st.swim_in_water && st.swim > 0.0) {
+        return true;
+    }
+    if bm_on(bm().eat_drink)
+        && st.using_item > 0
+        && matches!(st.use_animation, UseAnimation::Eat | UseAnimation::Drink)
+    {
+        return true;
+    }
+    if bm_on(bm().sleep) && st.sleep_pose {
+        return true;
+    }
+    // A map can be listed for the Hold Up pose; the arms then hold it up.
+    if st.main_hold || st.off_hold {
+        return true;
+    }
+    if !st.swim_in_water {
+        let n = bm();
+        if (bm_on(n.crawling) && st.swim > 0.0)
+            || (bm_on(n.falling) && st.falling)
+            || (bm_on(n.burning) && st.burning)
+            || (bm_on(n.freezing) && st.freezing)
+            || (bm_on(n.naruto) && st.sprinting)
+            || (n.master && n.ladder && st.climbing && !(st.passenger && !st.boat))
+            || (bm_on(n.boat) && st.boat)
+            // Riding a horse always counts, even with its animation toggled
+            // off: the player asked for the map in one hand on horseback.
+            || st.horse
+            || (bm_on(n.hug) && st.hug)
+            || (bm_on(n.pet) && st.pet)
+        {
+            return true;
+        }
+        // The item swap swings the arms for ~14 ticks after a slot change.
+        if bm_on(n.item_swap)
+            && st.swap_at > 0.0
+            && !st.freezing
+            && (0.0..=14.0).contains(&(st.age - st.swap_at))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Apply every ported animation to a player model, after the vanilla pose.
@@ -996,9 +1112,11 @@ pub fn apply_all(p: &mut Poses, st: &BmState) {
         apply_hug(p, st);
         apply_pet(p, st);
     }
-    // A two-handed map stays held exactly as on land while swimming: the
-    // board keeps its size and both hands stay on it, only the legs kick.
-    if !guard && st.swim_in_water && st.main_map && st.off_empty {
+    // In water the land animations above are skipped. Floating or wading
+    // still holds a two-handed map exactly as on land: the board keeps its
+    // size and both hands stay on it. Actually swimming frees the arms for
+    // the stroke, and the board rides one hand (the render straps it there).
+    if !guard && st.swim_in_water && st.main_map && st.off_empty && st.swim <= 0.0 {
         apply_map_holding(p, st);
     }
     apply_offhand_two_handed(p, st);
@@ -1130,12 +1248,16 @@ fn apply_hold_up(p: &mut Poses, st: &BmState) {
                 p.zrot(name, if left { -0.3 } else { 0.3 });
             }
             HoldUpTarget::Camera => {
-                let invert = if left { -1.0 } else { 1.0 };
+                // The hand holds the item ahead of the face at shoulder height.
+                // The camera offset only nudges the arm sideways, and the pose
+                // caps that nudge: a larger value would swing the arm away from
+                // the body and open a gap at the shoulder. Only the head yaw
+                // turns the arm, mirrored for the left hand, so the item still
+                // follows the gaze.
                 let x = (-std::f32::consts::FRAC_PI_2 + st.pitch.to_radians()).clamp(-2.5, 0.0);
-                let y = (n.hold_up_camera_offset + st.head_yaw * invert)
-                    .clamp(-0.2, n.hold_up_camera_offset.max(0.2));
+                let y = (n.hold_up_camera_offset + st.head_yaw).clamp(-0.2, 0.2);
                 p.xrot(name, x);
-                p.yrot(name, y);
+                p.yrot(name, if left { -y } else { y });
                 p.zrot(name, if left { -0.1 } else { 0.1 });
             }
         }
@@ -1334,22 +1456,27 @@ fn apply_horse(p: &mut Poses, st: &BmState) {
     }
 }
 
-/// Hug pose: crouching face to face with another crouching player, the arms
-/// reach out (the local player's raycast).
+/// Hug pose: aiming at another player with the middle button held, the local
+/// player's arms open wide to embrace.
 fn apply_hug(p: &mut Poses, st: &BmState) {
     if !bm_on(bm().hug) || !st.hug {
         return;
     }
-    p.xrot("right_arm", -1.35);
-    p.yrot("right_arm", -0.25);
-    p.zrot("right_arm", 0.4);
-    p.xrot("left_arm", -0.9);
-    p.yrot("left_arm", 0.25);
-    p.zrot("left_arm", -0.4);
+    // The arms point forward (`xrot` near -90°), so the sideways spread comes
+    // from `yrot` turning each arm away from the centre line: positive on the
+    // right arm, negative on the left. A large `zrot` only rolls a forward arm
+    // and drags the hand inward, which reads as the opposite of a wide
+    // embrace.
+    p.xrot("right_arm", -1.5);
+    p.yrot("right_arm", 0.5);
+    p.zrot("right_arm", 0.15);
+    p.xrot("left_arm", -1.5);
+    p.yrot("left_arm", -0.5);
+    p.zrot("left_arm", -0.15);
 }
 
-/// The smoothed aim of the petting hand (yaw, pitch in the model's frame),
-/// shared across frames so the hand glides instead of snapping.
+// The smoothed aim of the petting hand (yaw, pitch in the model's frame),
+// shared across frames so the hand glides instead of snapping.
 thread_local! {
     static PET_AIM: RefCell<[f32; 2]> = RefCell::new([0.0, -1.2]);
 }
@@ -1529,32 +1656,39 @@ fn apply_crawling(p: &mut Poses, st: &BmState) {
     p.zrot("left_leg", -0.18);
 }
 
-/// Free-fall pose: the arms and legs rise out to the sides gradually, and the
-/// windmilling builds up the longer the fall lasts.
+/// Free-fall pose: the limbs flail slowly, a little at first and wider the
+/// longer the fall lasts.
 fn apply_falling(p: &mut Poses, st: &BmState) {
     if !bm_on(bm().falling) || !st.falling {
         return;
     }
-    // Buildup over roughly half a second of free fall.
-    let t = (st.fall_duration / 12.0).clamp(0.0, 1.0);
-    let speed = st.fall_speed.min(1.0);
-    let spread = (0.4 + 1.2 * speed) * t;
-    let wave = t * (0.6 + 0.6 * speed);
-    let phase = st.age * 0.7;
-    p.xrot("left_arm", phase.mcos() * wave);
-    p.zrot("left_arm", -spread);
-    p.xrot("right_arm", (phase + std::f32::consts::PI).mcos() * wave);
-    p.zrot("right_arm", spread);
-    p.xrot(
-        "left_leg",
-        (phase + std::f32::consts::PI * 0.75).mcos() * wave * 0.8,
-    );
-    p.zrot("left_leg", -(0.15 + 0.35 * speed) * t);
-    p.xrot(
-        "right_leg",
-        (phase + std::f32::consts::PI * 0.25).mcos() * wave * 0.8,
-    );
-    p.zrot("right_leg", (0.15 + 0.35 * speed) * t);
+    // The flail builds over a couple of seconds of free fall: a short drop
+    // only stirs the limbs, a long one throws them wide. The smoothstep keeps
+    // the first moments calm instead of snapping into the full pose.
+    let raw = (st.fall_duration / 32.0).clamp(0.0, 1.0);
+    let t = raw * raw * (3.0 - 2.0 * raw);
+    let speed = (st.fall_speed / 1.5).clamp(0.0, 1.0);
+    // A slow windmill, about one beat per second.
+    let phase = st.age * 0.30;
+    let spread = (0.3 + 0.8 * speed) * t;
+    let wave = t * (0.3 + 0.5 * speed);
+    // The limbs never mirror each other exactly: each keeps its own phase and
+    // reach, and a slow wobble drifts them apart as the fall goes on.
+    let wobble = (st.age * 0.12).sin();
+    let left_arm = (phase + 0.25 * wobble).cos() * wave;
+    let right_arm = (phase + std::f32::consts::PI + 0.35 * wobble).cos() * wave * 0.85;
+    let left_leg = (phase + std::f32::consts::PI * 0.7).cos() * wave * 0.65;
+    let right_leg = (phase + std::f32::consts::PI * 1.3).cos() * wave * 0.5;
+    // The arms ride up a little as the fall builds, then swing out of step.
+    p.xrot("left_arm", -0.15 * t + left_arm);
+    p.zrot("left_arm", -spread + 0.05 * wobble);
+    p.xrot("right_arm", -0.15 * t + right_arm);
+    p.zrot("right_arm", spread + 0.05 * wobble);
+    // The legs trail below, kicking out of step with the arms.
+    p.xrot("left_leg", -0.1 * t + left_leg);
+    p.zrot("left_leg", -(0.10 + 0.20 * speed) * t + 0.04 * wobble);
+    p.xrot("right_leg", -0.1 * t + right_leg);
+    p.zrot("right_leg", (0.10 + 0.20 * speed) * t - 0.04 * wobble);
 }
 
 /// NarutoRunningAnimation (priority 500): sprinting sweeps both arms

@@ -13,8 +13,12 @@ fn bm_held_lantern(
 ) {
     use bodymotion::glue as glue;
     use crate::game::native_bm_lantern as lantern;
-    let s = glue::settings();
-    if !s.animate_lanterns || s.lantern_items.is_empty() {
+    if !glue::animate_lanterns() {
+        return;
+    }
+    // The inventory and creative screens draw the held item as part of their
+    // picture; there the vanilla icon is kept instead of the 3D lantern.
+    if crate::game::native_bm_anim::picture_screen(game) {
         return;
     }
     if &*mob.kind.id != "minecraft:player"
@@ -31,19 +35,23 @@ fn bm_held_lantern(
         .as_ref()
         .is_some_and(|p| std::ptr::eq(p, mob));
     for off_hand in [false, true] {
-        let stack = if local_player {
+        let stack: Option<&crate::items::ItemStack> = if local_player {
             game.__horizon_mixins_bodymotion_stack_in(if off_hand {
                 super::shield::OFFHAND_SLOT
             } else {
                 game.selected
             })
-            .cloned()
         } else {
-            horizon_client_lib::mobs::render::held_item_stack(&mob.extra, off_hand)
+            let slot = if off_hand {
+                horizon_items::equipment::OFFHAND
+            } else {
+                horizon_items::equipment::MAINHAND
+            };
+            mob.extra.slot_stack(slot)
         };
         let Some(stack) = stack else { continue };
         let item = &*stack.item;
-        if !s.lantern_items.iter().any(|i| i.as_str() == item) {
+        if !glue::lantern_listed(item) {
             continue;
         }
         let left = off_hand != mob.main_arm_left();

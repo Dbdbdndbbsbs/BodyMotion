@@ -48,7 +48,7 @@
     "text.bodymotion.enable.narutoRunning": "Біг у стилі Наруто",
     "text.bodymotion.enable.narutoRunning.tooltip": "Несе руки позаду під час бігу, у стилі ніндзя",
     "text.bodymotion.enable.huggingAnimation": "Обійми",
-    "text.bodymotion.enable.huggingAnimation.tooltip": "Обіймає іншого гравця, до якого підкралися",
+    "text.bodymotion.enable.huggingAnimation.tooltip": "Обіймає гравця, на якого ви дивитеся, поки затиснуто коліщатко миші",
     "text.bodymotion.enable.fallingAnimation": "Падіння",
     "text.bodymotion.enable.fallingAnimation.tooltip": "Підіймає руки під час падіння з висоти",
     "text.bodymotion.enable.enableHorseLegAnimation": "Пози ніг на коні",

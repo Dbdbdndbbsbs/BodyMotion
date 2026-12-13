@@ -48,7 +48,7 @@
     "text.bodymotion.enable.narutoRunning": "Naruto koşusu",
     "text.bodymotion.enable.narutoRunning.tooltip": "Sprint sırasında kolları arkada bırakır, ninja usulü",
     "text.bodymotion.enable.huggingAnimation": "Sarılma",
-    "text.bodymotion.enable.huggingAnimation.tooltip": "Süzülerek yaklaştığın başka bir oyuncuya sarılır",
+    "text.bodymotion.enable.huggingAnimation.tooltip": "Fare orta tuşu basılı tutulduğu sürece baktığın oyuncuya sarılır",
     "text.bodymotion.enable.fallingAnimation": "Düşme",
     "text.bodymotion.enable.fallingAnimation.tooltip": "Yüksekten düşerken kolları kaldırır",
     "text.bodymotion.enable.enableHorseLegAnimation": "At bacak pozları",

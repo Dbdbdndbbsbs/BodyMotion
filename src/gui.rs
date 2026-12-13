@@ -7,7 +7,6 @@
 // Spliced into game.rs as `native_bm_gui`.
 
 use super::native_bm_sprites as sprites;
-use super::native_bm_screen::dbg;
 use bodymotion::glue as glue;
 use bodymotion::runtime as m;
 use super::Game;
@@ -16,11 +15,6 @@ use horizon_client::items::ItemStack;
 use horizon_client::text::Text;
 use horizon_client::ui;
 use std::time::Instant;
-
-thread_local! {
-    static DUMPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static DRAW_CNT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
 
 /// What the screen asks of `frame`.
 pub(super) enum Action {
@@ -190,18 +184,12 @@ const THUMB_WIDTH: i32 = 8;
 /// (20px high) and the rest is for the list.
 const ITEM_SEARCH_HEIGHT: i32 = 20;
 
-/// Item list rendering: each item row is 22px high with -1 gap.
-const ITEM_ROW_STEP: i32 = ROW_STEP;
-const ITEM_ROW_HEIGHT: i32 = ROW_HEIGHT;
-const ITEM_INSETS: (i32, i32) = (4, 4);
-
 /// Tab identifiers: 0 = Settings, 1 = Hold Up Items, 2 = Lanterns.
 const TAB_COUNT: usize = 3;
 const TAB_ICONS: [&str; TAB_COUNT] = ["minecraft:filled_map", "minecraft:torch", "minecraft:lantern"];
 
-/// Item tab indices for settings access: holding_items (1), lantern_items (2).
+/// Item tab index for settings access: holding_items (1), lantern_items (2).
 const ITEM_TAB_HOLDING: usize = 1;
-const ITEM_TAB_LANTERN: usize = 2;
 
 /// A point under the pointer: the widget under it. `Hit::Item` for item lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,21 +484,6 @@ impl Gui {
         self.origin = (((w - rw) / 2).max(0), ((h - rh) / 2).max(0));
         self.panel_h = rh;
         let (ox, oy) = self.origin;
-        let dump = !DUMPED.with(|d| d.replace(true));
-        if dump {
-            let ch = self.card_h();
-            dbg(&format!(
-                "geom origin=({ox},{oy}) rw={rw} rh={rh} panel_h={} ch={ch} button_y={}",
-                self.panel_h,
-                self.button_y()
-            ));
-            for (i, (_, _, ly)) in self.rows(ch).into_iter().take(10).enumerate() {
-                dbg(&format!("row {i} ly={ly}"));
-            }
-            for (i, (x, tw)) in self.tab_rects.iter().enumerate() {
-                dbg(&format!("tab {i} x={x} tw={tw}"));
-            }
-        }
         let mouse = self.local(game.cursor);
         let lang = game.settings.language.as_str();
         game.apply_screen_blur();
@@ -833,16 +806,6 @@ impl Gui {
                 m::Row::Blank => {}
             }
         }
-        let cnt = DRAW_CNT.with(|c| c.replace(c.get() + 1));
-        if cnt % 120 == 0 {
-            let mut parts: Vec<String> = Vec::new();
-            for (_, kind, ly) in self.rows(ch) {
-                if let m::Row::Toggle(i) = kind {
-                    parts.push(format!("{i}:{ly}:{}", s.get(i)));
-                }
-            }
-            dbg(&format!("vis tg [{}]", parts.join(" ")));
-        }
         batch.clip_since(
             start,
             (ox + cx) as f32,
@@ -963,7 +926,6 @@ impl Gui {
         let _ = button;
         let p = self.local(p);
         let hit = self.hit(p);
-        dbg(&format!("gui.press p=({},{}) hit={:?}", p.0, p.1, hit));
         // `MouseInputHandler.checkFocus`: a click outside the focused widget
         // releases the focus. Only the scroll bar takes it on mouse down.
         if let Some(f) = self.focus
@@ -1056,7 +1018,6 @@ impl Gui {
         let _ = button;
         let p = self.local(p);
         let hit = self.pressed.take();
-        dbg(&format!("gui.release p=({},{}) hit={:?}", p.0, p.1, hit));
         self.slide = None;
         self.slider_drag = None;
         match hit {

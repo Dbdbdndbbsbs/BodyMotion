@@ -8,7 +8,12 @@ fn bm_hide_hand_map(
     owner: Option<&horizon_assets::item_model::OwnerState>,
 ) -> core::ops::ControlFlow<ItemRenderState> {
     use bodymotion::glue as glue;
-    if !glue::settings().maps {
+    if !glue::maps_enabled() {
+        return core::ops::ControlFlow::Continue(());
+    }
+    // The inventory and creative pictures draw the vanilla item icon; the 3D
+    // board is skipped there, so the icon stays visible.
+    if crate::game::native_bm_anim::picture_screen(game) {
         return core::ops::ControlFlow::Continue(());
     }
     let third_person = matches!(

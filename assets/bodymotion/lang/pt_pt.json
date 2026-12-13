@@ -48,7 +48,7 @@
     "text.bodymotion.enable.narutoRunning": "Corrida Naruto",
     "text.bodymotion.enable.narutoRunning.tooltip": "Deixa os braços atrás ao correr, estilo ninja",
     "text.bodymotion.enable.huggingAnimation": "Abraçar",
-    "text.bodymotion.enable.huggingAnimation.tooltip": "Abraça outro jogador a quem te chegas agachado",
+    "text.bodymotion.enable.huggingAnimation.tooltip": "Abraça o jogador que está a olhar enquanto mantém premido o botão do meio do rato",
     "text.bodymotion.enable.fallingAnimation": "A cair",
     "text.bodymotion.enable.fallingAnimation.tooltip": "Levanta os braços ao cair de alto",
     "text.bodymotion.enable.enableHorseLegAnimation": "Poses das pernas no cavalo",

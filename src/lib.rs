@@ -5,6 +5,7 @@
 //! Options > Mods.
 
 pub mod glue;
+#[cfg(test)]
 mod pet;
 pub mod runtime;
 

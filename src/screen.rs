@@ -17,8 +17,6 @@ thread_local! {
     static TAKEN: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
 
-pub(super) fn dbg(_msg: &str) {}
-
 fn with<R>(f: impl FnOnce(&mut gui::Gui) -> R) -> Option<R> {
     SCREEN.with(|s| s.borrow_mut().as_mut().map(f))
 }
@@ -110,7 +108,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &ScreenView<
 /// A mouse button pressed over the screen: true when it took it.
 pub(super) fn pressed(game: &Game<'_>, screen: &ScreenView<'_>, button: i32, _modifiers: u32) -> bool {
     let over = over(game, screen);
-    dbg(&format!("pressed over={} b={} cur=({},{})", over, button, game.cursor.0, game.cursor.1));
     if !over {
         return false;
     }
@@ -128,11 +125,9 @@ pub(super) fn released(game: &Game<'_>, screen: &ScreenView<'_>, button: i32) ->
         was
     });
     if !over(game, screen) {
-        dbg(&format!("release over=false taken={}", taken));
         return taken;
     }
     let p = game.cursor;
-    dbg(&format!("release taken={} cur=({},{})", taken, p.0, p.1));
     with(|g| g.release(game, p, button));
     true
 }
@@ -160,7 +155,6 @@ pub(super) fn scrolled(game: &Game<'_>, screen: &ScreenView<'_>, scroll: [f64; 2
 /// A key: the screen takes every one.
 pub(super) fn key_pressed(game: &Game<'_>, screen: &ScreenView<'_>, key: &str, modifiers: u32) -> bool {
     let over = over(game, screen);
-    dbg(&format!("key over={} key={}", over, key));
     if !over {
         return false;
     }

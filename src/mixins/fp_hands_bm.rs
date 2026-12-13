@@ -4,7 +4,7 @@
 // hiding setting keeps it, and a crossbow never hides another crossbow.
 fn bm_fp_hands(value: [bool; 2], game: &crate::game::Game<'_>) -> [bool; 2] {
     use bodymotion::glue as glue;
-    if value != [true, true] || !glue::settings().offhand_hiding {
+    if value != [true, true] || !glue::offhand_hiding() {
         return value;
     }
     let off = game.offhand.as_ref().is_some_and(|s| {

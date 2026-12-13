@@ -8,13 +8,13 @@ use crate::hud::Rect;
 use crate::mesher::Vertex;
 use glam::Mat4;
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 thread_local! {
     /// The atlas rect `map_texture` gave each map id this frame. The warm pass
     /// runs at the start of `entity_geometry`, so the entity pass can read it
     /// without uploading.
-    static MAP_RECTS: RefCell<HashMap<i32, Rect>> = RefCell::new(HashMap::new());
+    static MAP_RECTS: RefCell<crate::fast_hash::FxHashMap<i32, Rect>> =
+        RefCell::new(crate::fast_hash::FxHashMap::default());
 }
 
 /// Remember the rect `map_texture` returned for `id`.
@@ -81,25 +81,6 @@ pub(crate) fn map_rect(game: &Game<'_>, id: i32) -> Option<Rect> {
         return None;
     }
     MAP_RECTS.with(|m| m.borrow().get(&id).copied())
-}
-
-/// A static third-person hand transform: the body base plus the hand point,
-/// with no arm-pose interpolation, so a newly selected item takes its own pose
-/// right away instead of briefly carrying the previous item's (the game's
-/// `held_item_transform` lerps the arm pose across the swap).
-pub(crate) fn static_hand(
-    mob: &horizon_client_lib::mobs::Mob,
-    alpha: f32,
-    camera: glam::DVec3,
-    left: bool,
-) -> glam::Mat4 {
-    let base = crate::mobs::render::base_transform(mob, alpha, camera);
-    let side = if left { -1.0 } else { 1.0 };
-    base * glam::Mat4::from_translation(glam::Vec3::new(
-        side * 0.3125,
-        -0.3125,
-        -0.625,
-    ))
 }
 
 /// The two paper faces, front at `-0.005` and back at `+0.005`, for an

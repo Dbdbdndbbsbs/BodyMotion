@@ -1,14 +1,13 @@
 // The frame hook: refresh settings (and the local player's
 // powder-snow flag) for the animation half, once a frame.
 fn bm_frame(game: &mut crate::game::Game<'_>) {
-    use bodymotion::glue as glue;
-    use bodymotion::runtime as m;
-    use crate::game::native_bm_anim as anim;
-
     // The settings screen's frame: sounds and closing.
     crate::game::native_bm_screen::frame(game);
-
-    let s = glue::settings();
+    // Hold the settings borrow for the whole hook instead of copying them:
+    // the item lists would otherwise be cloned every frame.
+    bodymotion::glue::with_settings(|s| {
+    use bodymotion::runtime as m;
+    use crate::game::native_bm_anim as anim;
     anim::set_bm(anim::BmSettings {
         master: s.enabled,
         eat_drink: s.eat_drink,
@@ -62,8 +61,8 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
         hold_up_only_self: s.hold_up_only_self,
     });
     // The Hold Up Items list (the tab's toggles).
-    anim::set_holding_list(s.holding_items.clone());
-    anim::set_lantern_list(s.lantern_items.clone());
+    anim::set_holding_list(&s.holding_items);
+    anim::set_lantern_list(&s.lantern_items);
 
     let Some(p) = game.player.as_mut() else {
         anim::set_powder_snow(false);
@@ -175,10 +174,15 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
     // only (`Perspective::update_model`); the mod mirrors the off-hand pose and
     // hides the main-hand map from these.
     let (off_charged, off_charge_max) = game.offhand.as_ref().map_or((false, 25.0), |s| {
+        let level = s
+            .enchantments()
+            .iter()
+            .find(|(id, _)| &**id == "minecraft:quick_charge")
+            .map_or(0, |(_, l)| *l);
         (
             &*s.item == "minecraft:crossbow"
                 && s.data().is_some_and(|d| !d.charged.is_empty()),
-            crate::game::Game::<'_>::charge_ticks(s).max(1) as f32,
+            (25.0 - 5.0 * level as f32).max(1.0),
         )
     });
     anim::set_offhand_crossbow(off_charged, off_charge_max);
@@ -222,12 +226,20 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
         )
     };
     let mut riders = crate::fast_hash::FxHashSet::default();
+    // Mount kinds first: one pass, then each rider is checked against the set
+    // instead of scanning every mob for its mount.
+    let horse_ids: crate::fast_hash::FxHashSet<u32> = game
+        .mobs
+        .iter()
+        .filter(|m| is_horse(m))
+        .map(|m| m.id)
+        .collect();
     let mut horse_walk = 0.0;
     let mut horse_standing = false;
     let mut ridden = false;
     if let Some(v) = game.riding
+        && horse_ids.contains(&v)
         && let Some(vm) = game.mobs.iter().find(|m| m.id == v)
-        && is_horse(vm)
     {
         riders.insert(0);
         ridden = true;
@@ -244,10 +256,7 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
         anim::set_horse_pump(speed.clamp(0.0, 1.0));
     }
     for m in game.mobs.iter() {
-        if let Some(v) = m.extra.mount
-            && let Some(vm) = game.mobs.iter().find(|vm| vm.id == v)
-            && is_horse(vm)
-        {
+        if m.extra.mount.is_some_and(|v| horse_ids.contains(&v)) {
             riders.insert(m.id);
         }
     }
@@ -261,15 +270,22 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
         anim::set_horse_pump(0.0);
     }
 
-    // HugAnimation / PetAnimation: the local player crouches with another
-    // crouching player (hug) or a wolf or cat (pet) in front of the eyes, on
-    // about the same height. A ray along the view vector stands in for the
-    // vanilla's entity hit test.
+    // HugAnimation: aim at another player and hold the middle mouse button.
+    // PetAnimation: crouch with a wolf or cat in front of the eyes, on about
+    // the same height. A ray along the view vector stands in for the vanilla's
+    // entity hit test.
+    let middle_held = game.screen == crate::game::Screen::Playing
+        && game
+            .physical_buttons
+            .contains(&winit::event::MouseButton::Middle);
     let mut hug = false;
     let mut pet = false;
     let mut pet_target: Option<[f32; 3]> = None;
     let mut best_pet = f64::INFINITY;
-    if p.local_crouching && !climbing && !boat.map_or(false, |(paddling, _)| paddling[0] || paddling[1]) {
+    if (p.local_crouching || middle_held)
+        && !climbing
+        && !boat.map_or(false, |(paddling, _)| paddling[0] || paddling[1])
+    {
         let yaw = p.yaw.to_radians() as f64;
         let pitch = p.pitch.to_radians() as f64;
         let view = [
@@ -302,10 +318,13 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
                 continue;
             }
             let dy = (m.position.y - p.position.y).abs();
-            if m.kind.id == "minecraft:player" && m.extra.crouching && dy < 1.2 {
+            if middle_held && m.kind.id == "minecraft:player" && dy < 1.2 {
                 hug = true;
             }
-            if matches!(m.kind.id.as_str(), "minecraft:wolf" | "minecraft:cat") && dy < 1.2 {
+            if p.local_crouching
+                && matches!(m.kind.id.as_str(), "minecraft:wolf" | "minecraft:cat")
+                && dy < 1.2
+            {
                 pet = true;
                 // The hand reaches for the animal's center, so it follows it as
                 // it moves. The offset is from the model's root (the feet),
@@ -341,14 +360,20 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
     // switch between ticks would draw the new item in the old item's pose
     // (a lantern held up, a map in front) for that frame. Follow the live
     // inventory instead: the pose and the 3D item draws see the switch at once.
-    let live_main = game.inventory[game.selected].clone();
-    let live_off = game.offhand.clone();
+    // Compare before copying: a filled map's stack carries its decorations,
+    // and cloning it every frame is needless work.
     if let Some(m) = game.player_model.as_mut() {
-        m.extra.set_main_hand_stack(live_main);
+        let live_main = game.inventory[game.selected].as_ref();
+        if m.extra.main_hand_stack() != live_main {
+            m.extra.set_main_hand_stack(live_main.cloned());
+        }
         // The whole stack, not just its id: a filled map's data carries the
         // map id the flat-icon resolver checks, and `set_slot_id` would drop it.
-        m.extra
-            .set_slot_stack(crate::game::shield::OFFHAND_SLOT, live_off);
+        let live_off = game.offhand.as_ref();
+        if m.extra.slot_stack(crate::game::shield::OFFHAND_SLOT) != live_off {
+            m.extra
+                .set_slot_stack(crate::game::shield::OFFHAND_SLOT, live_off.cloned());
+        }
     }
     // Warm the local player's held maps for the 3D draw: `warm_bm` runs on
     // the remote-entity pass, which never covers the own body.
@@ -361,11 +386,19 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
         }
     }
 
-    // The animations reach the model as its BodyPose, applied after the
-    // vanilla pose (Horizon's own emote poses are left alone).
+    // The animation reaches the model as its BodyPose, applied after the
+    // vanilla pose (Horizon's own emote poses are left alone). The inventory
+    // and creative screens draw that model as their picture, so there the
+    // game's own pose is kept and ours is dropped: the world pose would be
+    // drawn in the screen's box at the wrong angle.
     let alpha = game.clock.fraction() as f32;
+    let picture = anim::picture_screen(game);
     if let Some(m) = game.player_model.as_mut() {
-        anim::set_emote(m, alpha);
+        if picture {
+            anim::clear_emote(m);
+        } else {
+            anim::set_emote(m, alpha);
+        }
     }
     for m in game.mobs.iter_mut() {
         anim::set_emote(m, alpha);
@@ -382,4 +415,5 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
     }
     anim::prune_stale(&alive);
     crate::game::native_bm_lantern::prune_stale(&alive);
+    });
 }

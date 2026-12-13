@@ -11,7 +11,12 @@ fn bm_update_offhand_hiding(
     use bodymotion::glue as glue;
     glue::set_hide_offhand(false);
     glue::set_hide_main(false);
-    if !glue::settings().offhand_hiding {
+    if !glue::offhand_hiding() {
+        return;
+    }
+    // The inventory and creative pictures keep both hands' vanilla item icons;
+    // the hiding is a world pose and must not reach into the screen.
+    if crate::game::native_bm_anim::picture_screen(game) {
         return;
     }
     let local_player = game
@@ -27,8 +32,8 @@ fn bm_update_offhand_hiding(
                 stack.is_some_and(|s| s.data().is_some_and(|d| !d.charged.is_empty()))
             };
             (
-                main.map(|s| s.item.clone()),
-                off.map(|s| s.item.clone()),
+                main.map(|s| &*s.item),
+                off.map(|s| &*s.item),
                 charged(main),
                 charged(off),
                 using_slot == Some(game.selected),
@@ -41,8 +46,8 @@ fn bm_update_offhand_hiding(
                 .is_some_and(|s| s.data().is_some_and(|d| !d.charged.is_empty()));
             let using_off = mob.extra.using_item > 0 && mob.extra.using_off_hand;
             (
-                mob.extra.main_hand_id().map(Into::into),
-                mob.extra.off_hand_id().map(Into::into),
+                mob.extra.main_hand_id(),
+                mob.extra.off_hand_id(),
                 charged,
                 false,
                 mob.extra.using_item > 0 && !mob.extra.using_off_hand,
@@ -50,15 +55,15 @@ fn bm_update_offhand_hiding(
             )
         };
     let Some(main_item) = main_item else { return };
-    if &*main_item == "minecraft:shield" {
+    if main_item == "minecraft:shield" {
         return;
     }
     let is_bow =
         |item: Option<&str>| item.is_some_and(|i| matches!(i, "minecraft:bow" | "minecraft:crossbow"));
-    let main_is_bow = is_bow(Some(&*main_item));
-    let off_is_bow = is_bow(off_item.as_deref());
-    let main_is_crossbow = &*main_item == "minecraft:crossbow";
-    let off_is_crossbow = off_item.as_deref() == Some("minecraft:crossbow");
+    let main_is_bow = is_bow(Some(main_item));
+    let off_is_bow = is_bow(off_item);
+    let main_is_crossbow = main_item == "minecraft:crossbow";
+    let off_is_crossbow = off_item == Some("minecraft:crossbow");
     if main_is_bow && off_is_bow {
         // the mod keeps a bow in each hand visible, but a crossbow still hides
         // the other hand's bow while it is charged or drawn.

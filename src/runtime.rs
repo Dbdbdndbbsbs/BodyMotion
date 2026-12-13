@@ -4,11 +4,6 @@
 // applies it. This file is also the bundle's Cargo library, so its tests run
 // without a Horizon build.
 
-pub const ID: &str = "bodymotion";
-pub const NAME: &str = "Body Motion";
-pub const VERSION: &str = "0.2.78";
-pub const DESCRIPTION: &str = "Smoother and more expressive third-person animations: eating, drinking, climbing, riding, maps, lanterns and more.";
-
 const KEY_ON: &str = "bodymotion.master";
 const KEY_EAT: &str = "bodymotion.consume";
 const KEY_LADDER: &str = "bodymotion.climb";
@@ -178,8 +173,6 @@ pub fn row(i: usize) -> Row {
 
 /// The number of toggle settings (the same order as `get`/`click`).
 pub const TOGGLE_COUNT: usize = 27;
-/// The number of slider settings (the same order as `slider`).
-pub const SLIDER_COUNT: usize = 8;
 /// The number of enum choices (the same order as `choice`).
 pub const CHOICE_COUNT: usize = 3;
 

@@ -20,26 +20,55 @@ const LIST_FILE: &str = "bodymotion/item-lists.json";
 const SETTINGS_FILE: &str = "bodymotion/settings.json";
 
 thread_local! {
-    static SETTINGS: RefCell<Option<Settings>> = const { RefCell::new(None) };
+    static SETTINGS: RefCell<Settings> = RefCell::new(Settings::default());
     static LANGUAGE: RefCell<String> = const { RefCell::new(String::new()) };
     static DIRTY: Cell<bool> = const { Cell::new(false) };
     static HIDE_OFFHAND: Cell<bool> = const { Cell::new(false) };
     static HIDE_MAIN: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The current settings (defaults until the frame hook has loaded them).
+/// The current settings, copied. The settings screen and the dirty flush use
+/// this; per-frame and per-entity code uses the accessors below or
+/// [`with_settings`], which avoid copying the item lists.
 pub fn settings() -> Settings {
-    SETTINGS.with(|c| c.borrow().clone().unwrap_or_default())
+    SETTINGS.with(|c| c.borrow().clone())
 }
 
 pub fn set_settings(s: Settings) {
-    SETTINGS.with(|c| *c.borrow_mut() = Some(s));
+    SETTINGS.with(|c| *c.borrow_mut() = s);
 }
 
-/// A bit mask of the 28 toggles (bit i = toggle i) for diagnostics.
-pub fn mask() -> u32 {
-    let s = settings();
-    (0..28).fold(0u32, |m, i| m | ((s.get(i) as u32) << i))
+/// Read the cached settings without copying them.
+pub fn with_settings<R>(f: impl FnOnce(&Settings) -> R) -> R {
+    SETTINGS.with(|c| f(&c.borrow()))
+}
+
+/// The `OffhandHidingAnimation` switch, read without copying the settings.
+pub fn offhand_hiding() -> bool {
+    SETTINGS.with(|c| c.borrow().offhand_hiding)
+}
+
+/// `dontHoldItemsInBed`, read without copying the settings.
+pub fn dont_hold_items_in_bed() -> bool {
+    SETTINGS.with(|c| c.borrow().dont_hold_items_in_bed)
+}
+
+/// The `In-World Map Rendering` switch, read without copying the settings.
+pub fn maps_enabled() -> bool {
+    SETTINGS.with(|c| c.borrow().maps)
+}
+
+/// The `LanternAnimation` switch, read without copying the settings.
+pub fn animate_lanterns() -> bool {
+    SETTINGS.with(|c| c.borrow().animate_lanterns)
+}
+
+/// Whether `id` is on the Lanterns list and lantern animation is on.
+pub fn lantern_listed(id: &str) -> bool {
+    SETTINGS.with(|c| {
+        let s = c.borrow();
+        s.animate_lanterns && s.lantern_items.iter().any(|item| item == id)
+    })
 }
 
 /// The current language (from `Host::client_language`, cached each frame).
@@ -61,14 +90,12 @@ pub fn mark_dirty() {
     DIRTY.with(|c| c.set(true));
 }
 
-fn dbg_res(_msg: &str) {}
+fn settings_path() -> Option<ConfigPath> {
+    ConfigPath::new(SETTINGS_FILE).ok()
+}
 
 pub fn take_dirty() -> bool {
     DIRTY.with(|c| c.replace(false))
-}
-
-fn settings_path() -> Option<ConfigPath> {
-    ConfigPath::new(SETTINGS_FILE).ok()
 }
 
 /// The earlier names of each setting, for migrating saved files.
@@ -119,21 +146,31 @@ fn legacy_names(key: &str) -> &'static [&'static str] {
     }
 }
 
-/// Read one saved setting from config file. Keys recorded under the
-/// earlier `bodymotion.*` or `bm.*` schemas are still honoured.
-fn read_settings(host: &dyn ClientHost, key: &str) -> Option<String> {
-    let path = settings_path()?;
-    let bytes = host.config_files().read(&path).ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    if let Some(s) = v.get(key).and_then(|x| x.as_str()) {
-        return Some(s.to_owned());
-    }
-    for old in legacy_names(key) {
-        if let Some(s) = v.get(old).and_then(|x| x.as_str()) {
-            return Some(s.to_owned());
+/// Read the saved settings from config file and cache them. The file is
+/// parsed once: `Settings::load` asks for every key, and a read per key would
+/// open and parse the whole file dozens of times on the first frame.
+pub fn update_from_host(host: &dyn ClientHost) {
+    let parsed = settings_path()
+        .and_then(|path| host.config_files().read(&path).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let mut s = Settings::load(|key| {
+        let v = parsed.as_ref()?;
+        if let Some(value) = v.get(key).and_then(|x| x.as_str()) {
+            return Some(value.to_owned());
         }
-    }
-    None
+        legacy_names(key).iter().find_map(|old| {
+            v.get(*old)
+                .and_then(|x| x.as_str())
+                .map(str::to_owned)
+        })
+    });
+    apply_lists(host, &mut s);
+    set_settings(s);
+    let lang = host
+        .client_session()
+        .client_language()
+        .unwrap_or_else(|| "en_us".into());
+    set_language(lang);
 }
 
 /// Write the saved settings to config file.
@@ -147,19 +184,6 @@ pub fn save_settings(host: &dyn ClientHost, pairs: &[(String, String)]) {
     }
     let bytes = serde_json::to_vec(&serde_json::Value::Object(map)).unwrap_or_default();
     let _ = host.config_files().write(&path, &bytes);
-}
-
-/// Re-read the settings from config file (once a frame, from
-/// `render_frame_pre`).
-pub fn update_from_host(host: &dyn ClientHost) {
-    let mut s = Settings::load(|key| read_settings(host, key));
-    apply_lists(host, &mut s);
-    set_settings(s);
-    let lang = host
-        .client_session()
-        .client_language()
-        .unwrap_or_else(|| "en_us".into());
-    set_language(lang);
 }
 
 fn lists_path() -> Option<ConfigPath> {
@@ -209,26 +233,15 @@ pub fn save_lists(host: &dyn ClientHost) {
 pub fn toggle_local(i: usize) {
     let mut s = settings();
     s.click(i);
-    let en = s.enabled;
-    let lad = s.ladder;
-    let mask = tg_mask(&s);
     set_settings(s);
     mark_dirty();
-    dbg_res(&format!("toggle_local i={i} mask=0x{mask:08x} enabled={en} ladder={lad}"));
-}
-
-fn tg_mask(s: &Settings) -> u32 {
-    (0..28).fold(0u32, |m, i| m | ((s.get(i) as u32) << i))
 }
 
 pub fn set_slider_local(i: usize, v: f32) {
     let mut s = settings();
     s.set_slider(i, v);
-    let amp = s.ladder_amplifier;
-    let maxn = s.max_normal_angle;
     set_settings(s);
     mark_dirty();
-    dbg_res(&format!("set_slider_local i={i} v={v} amp={amp} maxN={maxn}"));
 }
 
 pub fn cycle_choice_local(i: usize) {

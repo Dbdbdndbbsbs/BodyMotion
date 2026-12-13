@@ -48,7 +48,7 @@
     "text.bodymotion.enable.narutoRunning": "Naruto-lopp",
     "text.bodymotion.enable.narutoRunning.tooltip": "Låter armarna släpa efter i sprint, ninjastil",
     "text.bodymotion.enable.huggingAnimation": "Kramar",
-    "text.bodymotion.enable.huggingAnimation.tooltip": "Kramar en annan spelare du smyger dig fram till",
+    "text.bodymotion.enable.huggingAnimation.tooltip": "Kramar om spelaren du tittar på så länge mittenknappen på musen hålls intryckt",
     "text.bodymotion.enable.fallingAnimation": "Fall",
     "text.bodymotion.enable.fallingAnimation.tooltip": "Hissar armarna när man faller från höjden",
     "text.bodymotion.enable.enableHorseLegAnimation": "Hästbensposer",

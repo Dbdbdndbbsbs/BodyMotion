@@ -9,7 +9,12 @@ fn bm_hide_lantern(
     owner: Option<&horizon_assets::item_model::OwnerState>,
 ) -> core::ops::ControlFlow<ItemRenderState> {
     use bodymotion::glue as glue;
-    if !glue::settings().animate_lanterns {
+    if !glue::animate_lanterns() {
+        return core::ops::ControlFlow::Continue(());
+    }
+    // The inventory and creative pictures draw the vanilla item icon; the 3D
+    // lantern is skipped there, so the icon stays visible.
+    if crate::game::native_bm_anim::picture_screen(game) {
         return core::ops::ControlFlow::Continue(());
     }
     let third_person = matches!(
@@ -20,10 +25,7 @@ fn bm_hide_lantern(
     let avatar = owner.is_some_and(|o| {
         o.entity_type == "minecraft:player" || o.entity_type == "minecraft:mannequin"
     });
-    let listed = glue::settings()
-        .lantern_items
-        .iter()
-        .any(|i| i == &*stack.item);
+    let listed = glue::lantern_listed(&stack.item);
     if third_person && avatar && listed {
         return core::ops::ControlFlow::Break(ItemRenderState {
             display,

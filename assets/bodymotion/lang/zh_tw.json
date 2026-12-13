@@ -48,7 +48,7 @@
     "text.bodymotion.enable.narutoRunning": "火影跑",
     "text.bodymotion.enable.narutoRunning.tooltip": "奔跑時把手臂甩在身後，忍者風格",
     "text.bodymotion.enable.huggingAnimation": "擁抱",
-    "text.bodymotion.enable.huggingAnimation.tooltip": "蹲著靠近其他玩家時擁抱對方",
+    "text.bodymotion.enable.huggingAnimation.tooltip": "注視其他玩家並按住滑鼠中鍵時擁抱對方",
     "text.bodymotion.enable.fallingAnimation": "下落",
     "text.bodymotion.enable.fallingAnimation.tooltip": "從高處下落時舉起手臂",
     "text.bodymotion.enable.enableHorseLegAnimation": "馬匹腿部姿勢",
