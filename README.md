@@ -6,7 +6,7 @@ A standalone reimplementation inspired by the Not Enough Animations mod, written
 
 ## Requirements
 
-- **Horizon nightly-2026-11-22-2b77287** (commit `2b77287de099c9316278ba7ac4d83590fdb7ef30`), Minecraft game `26.3`.
+- **Horizon nightly-2026-12-13-7ec3f5b** (commit `7ec3f5b46c2cd06bff377e8080bffef3e7edff19`), Minecraft game `26.3`.
 - Native mod support enabled in the launcher (Settings → Allow native mods). Native mods are compiled on your computer; they run with your user rights, not in a sandbox.
 - The mod is built against a specific game commit. Newer Nightlies may rebuild it automatically (Update), older versions are not guaranteed to work.
 
@@ -27,6 +27,7 @@ Manual install: put `bodymotion.hmod` into the instance's `horizon-native-mods/`
 
 ## Changelog highlights
 
+- 0.3.4: rebuilt for **nightly-2026-12-13-7ec3f5b** (new item stack provenance field).
 - 0.3.1: rebuilt for **nightly-2026-11-22-2b77287**; new mod icon.
 - 0.3.1 (re-release): vanilla bow draw restored — the custom bow pose and bow-stance settings were removed.
 - 0.3.2: re-released under a fresh tag with the same rebuilt package (vanilla bow restored; registry metadata fixed).

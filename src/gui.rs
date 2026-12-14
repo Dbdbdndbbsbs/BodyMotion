@@ -1227,7 +1227,13 @@ fn checkbox(batch: &mut HudBatch, atlas: &HudAtlas, s: &sprites::Sprite, x: i32,
 
 /// The item icon the tab shows.
 fn stack(item: &str) -> ItemStack {
-    ItemStack { item: item.into(), count: 1, damage: 0, extra: None }
+    ItemStack {
+        item: item.into(),
+        count: 1,
+        damage: 0,
+        extra: None,
+        stack_id: horizon_core::provenance::StackId::NONE,
+    }
 }
 
 /// `isWithinBounds`: the point inside the rectangle (right and bottom excluded).
