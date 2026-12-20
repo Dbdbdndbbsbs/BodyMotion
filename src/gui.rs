@@ -484,7 +484,7 @@ impl Gui {
         self.origin = (((w - rw) / 2).max(0), ((h - rh) / 2).max(0));
         self.panel_h = rh;
         let (ox, oy) = self.origin;
-        let mouse = self.local(game.cursor);
+        let mouse = self.local(game.cursor.input());
         let lang = game.settings.language.as_str();
         game.apply_screen_blur();
         ui::menu_background(batch, atlas, 0.0, 0.0, w as f32, h as f32, false);
@@ -567,7 +567,7 @@ impl Gui {
         // only after the pointer rests on the row for a moment.
         if let (Some(tip), Some((_, since))) = (&self.tooltip, &self.tooltip_hover) {
             if since.elapsed() >= TOOLTIP_DELAY {
-                draw_tooltip(batch, atlas, tip, game.cursor, w, h);
+                draw_tooltip(batch, atlas, tip, game.cursor.pixel(), w, h);
             }
         }
         if self.tooltip.is_none() {
@@ -639,7 +639,7 @@ impl Gui {
                 .filter(|it| {
                     needle.is_empty()
                         || it.to_lowercase().contains(&needle)
-                        || game.item_display_name(it).resolved().plain().to_lowercase().contains(&needle)
+                        || item_display_name(game, it).resolved().plain().to_lowercase().contains(&needle)
                 })
                 .cloned()
                 .collect();
@@ -850,7 +850,7 @@ impl Gui {
                 checkbox(batch, atlas, &sprites::CHECKBOX_HIGHLIGHTED, ox + x, oy + by0);
             }
             if ly + 17 > cy && ly + 8 < cy + ch {
-                let name = game.item_display_name(id).resolved().plain();
+                let name = item_display_name(game, id).resolved().plain();
                 text(batch, atlas, &Text::literal(name), ox + x + 26, oy + ly + 8, 0xFFBC_BCBC, false);
             }
         }
@@ -1260,6 +1260,14 @@ impl Gui {
         self.tooltip_hover = Some((id, since));
         self.tooltip = Some(text);
     }
+}
+
+/// `ItemStack.getDisplayName` of one item with no components: the hover name
+/// in brackets, as the item list shows it.
+fn item_display_name(game: &Game<'_>, item: &str) -> Text {
+    let stack = ItemStack::new(item, 1);
+    let name = game.stack_hover_name_text(&stack);
+    Text::translate("chat.square_brackets", &[name])
 }
 
 /// The vanilla-style tooltip: the dark box with a blue frame, at the pointer,

@@ -112,7 +112,7 @@ pub(super) fn pressed(game: &Game<'_>, screen: &ScreenView<'_>, button: i32, _mo
         return false;
     }
     TAKEN.with(|t| t.set(t.get() | bit(button)));
-    let p = game.cursor;
+    let p = game.cursor.input();
     with(|g| g.press(game, p, button));
     true
 }
@@ -127,7 +127,7 @@ pub(super) fn released(game: &Game<'_>, screen: &ScreenView<'_>, button: i32) ->
     if !over(game, screen) {
         return taken;
     }
-    let p = game.cursor;
+    let p = game.cursor.input();
     with(|g| g.release(game, p, button));
     true
 }
@@ -137,7 +137,7 @@ pub(super) fn dragged(game: &Game<'_>, screen: &ScreenView<'_>) -> bool {
     if !over(game, screen) {
         return false;
     }
-    let p = game.cursor;
+    let p = game.cursor.input();
     with(|g| g.drag(game, p));
     true
 }
@@ -147,7 +147,7 @@ pub(super) fn scrolled(game: &Game<'_>, screen: &ScreenView<'_>, scroll: [f64; 2
     if !over(game, screen) {
         return false;
     }
-    let p = game.cursor;
+    let p = game.cursor.input();
     with(|g| g.scroll(game, p, scroll));
     true
 }

@@ -77,7 +77,7 @@ fn push_back_quad(
 /// The atlas rect of map `id` once the warm pass uploaded it: the entity pass
 /// draws on `&self` and cannot upload.
 pub(crate) fn map_rect(game: &Game<'_>, id: i32) -> Option<Rect> {
-    if !game.maps.data.contains_key(&id) {
+    if !game.maps.data.contains_key(id) {
         return None;
     }
     MAP_RECTS.with(|m| m.borrow().get(&id).copied())
@@ -118,7 +118,7 @@ pub(crate) fn map_quads(
 ) {
     // A map with drawn data shows its picture over the checkerboard; a map
     // without any is just paper.
-    let has_data = game.maps.data.contains_key(&id);
+    let has_data = game.maps.data.contains_key(id);
     if has_data {
         if let Some(r) = game
             .gui
@@ -166,11 +166,8 @@ pub(crate) fn map_quads(
     } else {
         paper_quads(game, m, light, out);
     }
-    let decorations = game
-        .maps
-        .data
-        .get(&id)
-        .map_or(&[][..], |m| &m.decorations);
+    let store = game.maps.data.get(id);
+    let decorations = store.as_deref().map_or(&[][..], |m| &m.decorations);
     let mut count = 0;
     for d in decorations {
         if show_only_frame && !shown_on_frame(d.sprite) {
