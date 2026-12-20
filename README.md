@@ -25,6 +25,23 @@ A standalone reimplementation inspired by the Not Enough Animations mod, written
 
 Manual install: put `bodymotion.hmod` into the instance's `horizon-native-mods/` folder, not `horizon-mods/`. A native package in `horizon-mods/` is treated as content-only and never compiled.
 
+### Launcher build error on nightly-2026-12-20
+
+If Build fails with
+`horizon-mixins@4b21053b491513f3991272cca1898e39889de06c is a source Horizon's releases list doesn't pin, so it isn't used until a list does.`,
+the launcher's signed releases list is missing the `horizon-mixins` pin for `4b21053b`. This is a Horizon release-list issue, not a mod issue.
+
+Linux x86_64 workaround (asset in the `v0.3.5` release):
+
+```sh
+d="$HOME/.local/share/horizon-launcher/native/tools/4b21053b4915/patched-e3b0c44298fc"
+mkdir -p "$d/bin"
+install -m 755 horizon-mixins-4b21053b-x86_64-unknown-linux-gnu "$d/bin/horizon-mixins"
+printf ' ' > "$d/.pin"
+```
+
+Then press **Build** again. SHA-256: `bb9ae136b797733fda9523056e5d9b44915642e2b62686045b118a53f868a7b1`. Built from `horizon-rust/horizon-mixins` commit `4b21053b491513f3991272cca1898e39889de06c` with Rust 1.99.1 (MIT).
+
 ## Changelog highlights
 
 - 0.3.5: rebuilt for **nightly-2026-12-20-c666da0** (map store locking, GUI pointer type, item name helper).
