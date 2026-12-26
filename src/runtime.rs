@@ -1133,7 +1133,7 @@ mod tests {
             "Размах рук на лестнице: 0,35"
         );
         assert_eq!(slider_text(4, 50.0, "en_us"), "Normal Angle: 50");
-        assert_eq!(slider_text(3, 0.2, "ru_ru"), "Сила сглаживания: 0,2");
+        assert_eq!(slider_text(3, 0.2, "ru_ru"), "Величина сглаживания: 0,2");
         assert_eq!(slider_text(6, 0.0, "ru_ru"), "Смещение при показе: 0");
     }
 

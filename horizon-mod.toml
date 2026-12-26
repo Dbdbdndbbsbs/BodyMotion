@@ -1,6 +1,6 @@
 id = "bodymotion"
 name = "Body Motion"
-version = "0.3.5"
+version = "0.3.6"
 description = "Smoother and more expressive third-person animations: eating, drinking, climbing, riding, maps, lanterns and more."
 authors = ["romaeboj"]
 # A native mod: Rust in src/, compiled by the launcher against the game build [native] pins, beside data/ and assets/.
@@ -9,8 +9,8 @@ side = "client"
 capabilities = ["registries"]
 
 [native]
-game = "26.3"
-horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+game = "26.4.1"
+horizon = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 # Support modules: mirrors of game files that hold code the mixin helpers share.
@@ -328,14 +328,3 @@ bindings = [
   { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
 ]
 
-# The game lists native mods without an icon; this row gets its icon after the
-# native list is built (so the Mods screen shows it like a content mod's).
-[[native.mixin]]
-id = "native-icon"
-target = "horizon_client::game::native_hooks::Game<'_>::list_native_mods"
-kind = "RETURN"
-helper = "src/mixins/native_icon_bm.rs"
-bindings = [
-  { name = "value", ty = "()", value = "$value" },
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-]

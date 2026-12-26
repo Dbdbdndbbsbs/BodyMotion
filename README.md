@@ -6,7 +6,7 @@ A standalone reimplementation inspired by the Not Enough Animations mod, written
 
 ## Requirements
 
-- **Horizon nightly-2026-12-20-c666da0** (commit `c666da0ce8ba97d5542e9d321d40f9df10455e29`), Minecraft game `26.3`.
+- **Horizon nightly-2026-12-25-0342a42** (commit `0342a42bd8279d6d5ba4b06ef6f3271b797f5667`), Minecraft game `26.4.1`.
 - Native mod support enabled in the launcher (Settings → Allow native mods). Native mods are compiled on your computer; they run with your user rights, not in a sandbox.
 - The mod is built against a specific game commit. Newer Nightlies may rebuild it automatically (Update), older versions are not guaranteed to work.
 
@@ -25,25 +25,9 @@ A standalone reimplementation inspired by the Not Enough Animations mod, written
 
 Manual install: put `bodymotion.hmod` into the instance's `horizon-native-mods/` folder, not `horizon-mods/`. A native package in `horizon-mods/` is treated as content-only and never compiled.
 
-### Launcher build error on nightly-2026-12-20
-
-If Build fails with
-`horizon-mixins@4b21053b491513f3991272cca1898e39889de06c is a source Horizon's releases list doesn't pin, so it isn't used until a list does.`,
-the launcher's signed releases list is missing the `horizon-mixins` pin for `4b21053b`. This is a Horizon release-list issue, not a mod issue.
-
-Linux x86_64 workaround (asset in the `v0.3.5` release):
-
-```sh
-d="$HOME/.local/share/horizon-launcher/native/tools/4b21053b4915/patched-e3b0c44298fc"
-mkdir -p "$d/bin"
-install -m 755 horizon-mixins-4b21053b-x86_64-unknown-linux-gnu "$d/bin/horizon-mixins"
-printf ' ' > "$d/.pin"
-```
-
-Then press **Build** again. SHA-256: `bb9ae136b797733fda9523056e5d9b44915642e2b62686045b118a53f868a7b1`. Built from `horizon-rust/horizon-mixins` commit `4b21053b491513f3991272cca1898e39889de06c` with Rust 1.99.1 (MIT).
-
 ## Changelog highlights
 
+- 0.3.6: rebuilt for **nightly-2026-12-25-0342a42** (Minecraft `26.4.1`); dropped the mod icon mixin because Horizon now shows native package icons itself.
 - 0.3.5: rebuilt for **nightly-2026-12-20-c666da0** (map store locking, GUI pointer type, item name helper).
 - 0.3.4: rebuilt for **nightly-2026-12-13-7ec3f5b** (new item stack provenance field).
 - 0.3.1: rebuilt for **nightly-2026-11-22-2b77287**; new mod icon.
