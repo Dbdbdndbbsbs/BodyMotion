@@ -6,7 +6,7 @@ A standalone reimplementation inspired by the Not Enough Animations mod, written
 
 ## Requirements
 
-- **Horizon nightly-2026-12-25-0342a42** (commit `0342a42bd8279d6d5ba4b06ef6f3271b797f5667`), Minecraft game `26.4.1`.
+- **Horizon nightly-2026-12-28-0ee5716** (commit `0ee5716f88bfaa425dfff7755b64244b5e99f17d`), Minecraft game `26.4.1`.
 - Native mod support enabled in the launcher (Settings → Allow native mods). Native mods are compiled on your computer; they run with your user rights, not in a sandbox.
 - The mod is built against a specific game commit. Newer Nightlies may rebuild it automatically (Update), older versions are not guaranteed to work.
 
@@ -27,6 +27,7 @@ Manual install: put `bodymotion.hmod` into the instance's `horizon-native-mods/`
 
 ## Changelog highlights
 
+- 0.3.7: rebuilt for **nightly-2026-12-28-0ee5716** (Minecraft `26.4.1`); added Homepage/Issues links to the mod page and a blinking search-field caret.
 - 0.3.6: rebuilt for **nightly-2026-12-25-0342a42** (Minecraft `26.4.1`); dropped the mod icon mixin because Horizon now shows native package icons itself.
 - 0.3.5: rebuilt for **nightly-2026-12-20-c666da0** (map store locking, GUI pointer type, item name helper).
 - 0.3.4: rebuilt for **nightly-2026-12-13-7ec3f5b** (new item stack provenance field).

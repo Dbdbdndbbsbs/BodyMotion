@@ -183,6 +183,8 @@ const THUMB_WIDTH: i32 = 8;
 /// the content area is different. Item lists have a search field at the bottom
 /// (20px high) and the rest is for the list.
 const ITEM_SEARCH_HEIGHT: i32 = 20;
+/// The search caret blinks on and off every 300 ms (`EditBox`).
+const CARET_BLINK_MS: u128 = 300;
 
 /// Tab identifiers: 0 = Settings, 1 = Hold Up Items, 2 = Lanterns.
 const TAB_COUNT: usize = 3;
@@ -255,8 +257,8 @@ pub(super) struct Gui {
     /// Each enum row's button rectangle (root-relative), filled in `draw`.
     choice_rects: [[i32; 4]; m::CHOICE_COUNT],
     opened: Instant,
-    /// Whether the search field is focused for an item tab.
-    item_search_focused: bool,
+    /// When the search caret last moved: its blink starts from here.
+    search_caret: Instant,
     /// The hovered Settings row's tooltip text, as last drawn.
     tooltip: Option<String>,
     /// Which row has been hovered and since when (the tooltip's delay).
@@ -282,7 +284,7 @@ impl Gui {
             tab_rects: [(0, TAB_WIDTH); TAB_COUNT],
             choice_rects: [[0; 4]; m::CHOICE_COUNT],
             opened: Instant::now(),
-            item_search_focused: false,
+            search_caret: Instant::now(),
             tooltip: None,
             tooltip_hover: None,
         }
@@ -892,27 +894,37 @@ impl Gui {
         active: &mut String,
     ) {
         let (ox, oy) = self.origin;
-        let focused = self.item_search_focused;
+        let focused = self.focus == Some(Widget::ItemSearch);
         // Search panel background (vanilla edit box).
         fill(batch, atlas, ox + cx, oy + cy, cw, ch, 0xFF55_5555);
         fill(batch, atlas, ox + cx + 1, oy + cy + 1, cw - 2, ch - 2, 0xFF00_0000);
         if active.is_empty() {
-            // The placeholder, only when there is nothing typed.
-            let hint = if m::russian(&glue::language()) { "Поиск..." } else { "Search..." };
-            text(batch, atlas, &Text::literal(hint), ox + cx + 6, oy + cy + 6, 0xFFAAAAAA, false);
+            // The placeholder, only when empty and not focused, as EditBox's suggestion.
+            if !focused {
+                let hint = if m::russian(&glue::language()) { "Поиск..." } else { "Search..." };
+                text(batch, atlas, &Text::literal(hint), ox + cx + 6, oy + cy + 6, 0xFFAAAAAA, false);
+            }
         } else {
             text(batch, atlas, &Text::literal(active.clone()), ox + cx + 6, oy + cy + 6, 0xFFEEEEEE, false);
-            if focused {
-                text(
-                    batch,
-                    atlas,
-                    &Text::literal("|"),
-                    ox + cx + 6 + width(atlas, &Text::literal(active.clone())),
-                    oy + cy + 6,
-                    0xFFFFFFFF,
-                    false,
-                );
-            }
+        }
+        // The caret at the end of the text: white, blinking every 300 ms
+        // (EditBox's append caret), also shown in an empty focused field.
+        let blink_on = (self.search_caret.elapsed().as_millis() / CARET_BLINK_MS) % 2 == 0;
+        if focused && blink_on {
+            let caret_x = if active.is_empty() {
+                0
+            } else {
+                width(atlas, &Text::literal(active.clone())) + 1
+            };
+            text(
+                batch,
+                atlas,
+                &Text::literal("_"),
+                ox + cx + 6 + caret_x,
+                oy + cy + 6,
+                0xFFFFFFFF,
+                false,
+            );
         }
     }
 
@@ -960,10 +972,8 @@ impl Gui {
             let list_h = self.card_h() - ITEM_SEARCH_HEIGHT;
             let field = [CARD[0], CARD[1] + list_h, CARD[2], ITEM_SEARCH_HEIGHT];
             if within(p, field) {
+                self.search_caret = Instant::now();
                 self.focus = Some(Widget::ItemSearch);
-                self.item_search_focused = true;
-            } else if self.focus == Some(Widget::ItemSearch) {
-                self.item_search_focused = false;
             }
         }
     }
@@ -1100,6 +1110,7 @@ impl Gui {
             && self.item_tab != 0
         {
             self.item_search[self.item_tab].pop();
+            self.search_caret = Instant::now();
             return;
         }
         if key == "key.keyboard.tab" {
@@ -1114,7 +1125,11 @@ impl Gui {
                 (Some(i), false) => (i + 1) % order.len(),
                 (Some(i), true) => (i + order.len() - 1) % order.len(),
             };
-            self.focus = Some(order[next]);
+            let next_widget = order[next];
+            if next_widget == Widget::ItemSearch && self.focus != Some(Widget::ItemSearch) {
+                self.search_caret = Instant::now();
+            }
+            self.focus = Some(next_widget);
             return;
         }
         // `WScrollBar.onKeyPressed`: the arrows move the scroll bar.
@@ -1183,6 +1198,7 @@ impl Gui {
     pub(super) fn char_typed(&mut self, c: char) {
         if self.focus == Some(Widget::ItemSearch) && self.item_tab != 0 {
             self.item_search[self.item_tab].push(c);
+            self.search_caret = Instant::now();
         }
     }
 
