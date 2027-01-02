@@ -3,16 +3,17 @@
 // hand holds a bow or crossbow (mirrored for the main hand). A shield is never
 // hidden.
 fn bm_hide_forced_offhand(
+    value: ItemRenderState,
     stack: &crate::items::ItemStack,
     display: horizon_assets::item_model::DisplayContext,
     owner: Option<&horizon_assets::item_model::OwnerState>,
-) -> core::ops::ControlFlow<ItemRenderState> {
+) -> ItemRenderState {
     use bodymotion::glue as glue;
     if &*stack.item == "minecraft:shield" {
-        return core::ops::ControlFlow::Continue(());
+        return value;
     }
     let Some(owner) = owner else {
-        return core::ops::ControlFlow::Continue(());
+        return value;
     };
     let offhand_display = if owner.main_arm_left {
         horizon_assets::item_model::DisplayContext::ThirdPersonRightHand
@@ -32,9 +33,9 @@ fn bm_hide_forced_offhand(
         false
     };
     if !hide {
-        return core::ops::ControlFlow::Continue(());
+        return value;
     }
-    core::ops::ControlFlow::Break(ItemRenderState {
+    ItemRenderState {
         display,
         layers: Vec::new(),
         oversized_in_gui: false,
@@ -42,5 +43,5 @@ fn bm_hide_forced_offhand(
         cit_glint: None,
         hdr_tier: 0,
         hdr_light: 0,
-    })
+    }
 }

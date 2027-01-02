@@ -3,6 +3,8 @@
 fn bm_frame(game: &mut crate::game::Game<'_>) {
     // The settings screen's frame: sounds and closing.
     crate::game::native_bm_screen::frame(game);
+    // Warm every held map's texture before the entity geometry pass draws them.
+    crate::game::native_bm_maps::warm_frame(game);
     // Hold the settings borrow for the whole hook instead of copying them:
     // the item lists would otherwise be cloned every frame.
     bodymotion::glue::with_settings(|s| {
@@ -375,17 +377,6 @@ fn bm_frame(game: &mut crate::game::Game<'_>) {
                 .set_slot_stack(crate::game::shield::OFFHAND_SLOT, live_off.cloned());
         }
     }
-    // Warm the local player's held maps for the 3D draw: `warm_bm` runs on
-    // the remote-entity pass, which never covers the own body.
-    for slot in [game.selected, crate::game::shield::OFFHAND_SLOT] {
-        if let Some(stack) = game.__horizon_mixins_bodymotion_stack_in(slot)
-            && let Some(id) = stack.data().and_then(|d| d.map_id)
-            && let Some(rect) = game.__horizon_mixins_bodymotion_map_texture(id)
-        {
-            crate::game::native_bm_maps::remember_rect(id, rect);
-        }
-    }
-
     // The animation reaches the model as its BodyPose, applied after the
     // vanilla pose (Horizon's own emote poses are left alone). The inventory
     // and creative screens draw that model as their picture, so there the

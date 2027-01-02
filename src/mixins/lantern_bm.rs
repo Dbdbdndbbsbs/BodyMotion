@@ -21,6 +21,11 @@ fn bm_held_lantern(
     if crate::game::native_bm_anim::picture_screen(game) {
         return;
     }
+    if glue::dont_hold_items_in_bed()
+        && horizon_client_lib::mobs::villager::sleep_pose(mob).is_some()
+    {
+        return;
+    }
     if &*mob.kind.id != "minecraft:player"
         && mob.species() != horizon_client_lib::mobs::Species::Mannequin
     {
@@ -36,7 +41,7 @@ fn bm_held_lantern(
         .is_some_and(|p| std::ptr::eq(p, mob));
     for off_hand in [false, true] {
         let stack: Option<&crate::items::ItemStack> = if local_player {
-            game.__horizon_mixins_bodymotion_stack_in(if off_hand {
+            game.stack_in(if off_hand {
                 super::shield::OFFHAND_SLOT
             } else {
                 game.selected

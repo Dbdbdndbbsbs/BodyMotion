@@ -1,6 +1,6 @@
 id = "bodymotion"
 name = "Body Motion"
-version = "0.3.7"
+version = "0.3.8"
 description = "Smoother and more expressive third-person animations: eating, drinking, climbing, riding, maps, lanterns and more."
 authors = ["romaeboj"]
 homepage = "https://playhorizon.dev/mods/bodymotion"
@@ -12,7 +12,7 @@ capabilities = ["registries"]
 
 [native]
 game = "26.4.1"
-horizon = "0ee5716f88bfaa425dfff7755b64244b5e99f17d"
+horizon = "0632bb989214233e82dcd837950a521c15d97d02"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 # Support modules: mirrors of game files that hold code the mixin helpers share.
@@ -55,29 +55,8 @@ file = "crates/horizon-client/src/game.rs"
 name = "native_bm_render"
 source = "src/render_bm.rs"
 visibility = "pub"
-# Private game methods the helpers need (invisible from the helper's module).
-[[native.bridge]]
-id = "stack_in"
-kind = "INVOKE"
-target = "horizon_client::game::shield::Game<'_>::stack_in"
-
-[[native.bridge]]
-id = "map_texture"
-kind = "INVOKE"
-target = "horizon_client::game::maps::Game<'_>::map_texture"
-
 # The animation heads over the vanilla model setup and visibility.
 
-
-# The maps' textures warm up before the entity geometry pass draws them.
-[[native.mixin]]
-id = "warm"
-target = "horizon_client::game::Game<'_>::entity_geometry"
-kind = "HEAD"
-helper = "src/mixins/warm_bm.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-]
 
 # Third-person held items: maps, off-hand hiding, beds and lanterns.
 [[native.mixin]]
@@ -107,11 +86,13 @@ bindings = [
 [[native.mixin]]
 id = "bed-items"
 target = "horizon_client::game::mob_blocks::Game<'_>::held_item_geometry"
-kind = "HEAD"
-cancellable = true
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.resolve_item_in_hand(&stack, context, Some(&owner), seed, hand)"
+require = 1
+ordinal = 0
 helper = "src/mixins/bed_items_bm.rs"
 bindings = [
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "value", ty = "horizon_client::item_render::ItemRenderState", value = "$value" },
   { name = "mob", ty = "&horizon_client_lib::mobs::Mob", value = "mob" },
 ]
 
@@ -133,10 +114,10 @@ bindings = [
 [[native.mixin]]
 id = "hide-lantern"
 target = "horizon_client::game::item_draw::Game<'_>::resolve_item_in_hand"
-kind = "HEAD"
-cancellable = true
+kind = "RETURN"
 helper = "src/mixins/lantern_hide_bm.rs"
 bindings = [
+  { name = "value", ty = "ItemRenderState", value = "$value" },
   { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
   { name = "stack", ty = "&crate::items::ItemStack", value = "stack" },
   { name = "display", ty = "horizon_assets::item_model::DisplayContext", value = "display" },
@@ -146,10 +127,10 @@ bindings = [
 [[native.mixin]]
 id = "hide-map"
 target = "horizon_client::game::item_draw::Game<'_>::resolve_item_in_hand"
-kind = "HEAD"
-cancellable = true
+kind = "RETURN"
 helper = "src/mixins/map_hide_bm.rs"
 bindings = [
+  { name = "value", ty = "ItemRenderState", value = "$value" },
   { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
   { name = "stack", ty = "&crate::items::ItemStack", value = "stack" },
   { name = "display", ty = "horizon_assets::item_model::DisplayContext", value = "display" },
@@ -159,10 +140,10 @@ bindings = [
 [[native.mixin]]
 id = "hide-offhand"
 target = "horizon_client::game::item_draw::Game<'_>::resolve_item_in_hand"
-kind = "HEAD"
-cancellable = true
+kind = "RETURN"
 helper = "src/mixins/hide_offhand_bm.rs"
 bindings = [
+  { name = "value", ty = "ItemRenderState", value = "$value" },
   { name = "stack", ty = "&crate::items::ItemStack", value = "stack" },
   { name = "display", ty = "horizon_assets::item_model::DisplayContext", value = "display" },
   { name = "owner", ty = "Option<&horizon_assets::item_model::OwnerState>", value = "owner" },
@@ -322,11 +303,15 @@ bindings = [
 # drawn, only the custom screen is.
 [[native.mixin]]
 id = "screen-cover"
-target = "horizon_client::game::options::Game<'_>::draw_options"
-kind = "HEAD"
-cancellable = true
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "WRAP_OPERATION"
+selector = "self.draw_options"
+require = 1
+ordinal = 0
 helper = "src/mixins/scr_cover.rs"
 bindings = [
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "game", ty = "&mut Game<'_>", value = "$receiver" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "$arg0" },
+  { name = "operation", ty = "impl FnOnce(&mut Game<'_>, &mut horizon_client::hud::HudBatch) -> ()", value = "$operation" },
 ]
 

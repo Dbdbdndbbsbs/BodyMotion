@@ -3,19 +3,20 @@
 // item model resolver returns an empty state for it and the flat item model
 // is not drawn.
 fn bm_hide_lantern(
+    value: ItemRenderState,
     game: &crate::game::Game<'_>,
     stack: &crate::items::ItemStack,
     display: horizon_assets::item_model::DisplayContext,
     owner: Option<&horizon_assets::item_model::OwnerState>,
-) -> core::ops::ControlFlow<ItemRenderState> {
+) -> ItemRenderState {
     use bodymotion::glue as glue;
     if !glue::animate_lanterns() {
-        return core::ops::ControlFlow::Continue(());
+        return value;
     }
     // The inventory and creative pictures draw the vanilla item icon; the 3D
     // lantern is skipped there, so the icon stays visible.
     if crate::game::native_bm_anim::picture_screen(game) {
-        return core::ops::ControlFlow::Continue(());
+        return value;
     }
     let third_person = matches!(
         display,
@@ -27,7 +28,7 @@ fn bm_hide_lantern(
     });
     let listed = glue::lantern_listed(&stack.item);
     if third_person && avatar && listed {
-        return core::ops::ControlFlow::Break(ItemRenderState {
+        return ItemRenderState {
             display,
             layers: Vec::new(),
             oversized_in_gui: false,
@@ -35,7 +36,7 @@ fn bm_hide_lantern(
             cit_glint: None,
             hdr_tier: 0,
             hdr_light: 0,
-        });
+        };
     }
-    core::ops::ControlFlow::Continue(())
+    value
 }

@@ -11,8 +11,8 @@ use std::cell::RefCell;
 
 thread_local! {
     /// The atlas rect `map_texture` gave each map id this frame. The warm pass
-    /// runs at the start of `entity_geometry`, so the entity pass can read it
-    /// without uploading.
+    /// runs in the frame hook before `entity_geometry`, so the entity pass can
+    /// read it without uploading.
     static MAP_RECTS: RefCell<crate::fast_hash::FxHashMap<i32, Rect>> =
         RefCell::new(crate::fast_hash::FxHashMap::default());
 }
@@ -25,6 +25,44 @@ pub(crate) fn remember_rect(id: i32, rect: Rect) {
 /// Drop last frame's rects: the warm pass refills them each frame.
 pub(crate) fn clear_frame() {
     MAP_RECTS.with(|m| m.borrow_mut().clear());
+}
+
+/// MapRendering: uploads map textures for all held maps before the mob
+/// geometry pass draws them. Runs once a frame from the frame hook.
+pub(crate) fn warm_frame(game: &mut Game<'_>) {
+    clear_frame();
+    if !bodymotion::glue::maps_enabled() {
+        return;
+    }
+    let mut ids = Vec::new();
+    {
+        let mut note = |stack: Option<&crate::items::ItemStack>| {
+            if let Some(id) = stack.and_then(|s| s.data()).and_then(|d| d.map_id)
+                && !ids.contains(&id)
+            {
+                ids.push(id);
+            }
+        };
+        for mob in &game.mobs {
+            // Borrow the hands: cloning every held stack here copied map data
+            // for every mob twice a frame.
+            for off_hand in [false, true] {
+                let slot = if off_hand {
+                    horizon_items::equipment::OFFHAND
+                } else {
+                    horizon_items::equipment::MAINHAND
+                };
+                note(mob.extra.slot_stack(slot));
+            }
+        }
+        note(game.stack_in(game.selected));
+        note(game.stack_in(crate::game::shield::OFFHAND_SLOT));
+    }
+    for id in ids {
+        if let Some(rect) = game.map_texture(id) {
+            remember_rect(id, rect);
+        }
+    }
 }
 
 /// One quad of a map face, at `z` under the pose `m`.

@@ -19,6 +19,11 @@ fn bm_held_map(
     if crate::game::native_bm_anim::picture_screen(game) {
         return;
     }
+    if glue::dont_hold_items_in_bed()
+        && horizon_client_lib::mobs::villager::sleep_pose(mob).is_some()
+    {
+        return;
+    }
     if &*mob.kind.id != "minecraft:player"
         && mob.species() != horizon_client_lib::mobs::Species::Mannequin
     {
@@ -67,7 +72,7 @@ fn bm_held_map(
         }
         let left = off_hand != mob.main_arm_left();
         let stack: &crate::items::ItemStack = if local_player {
-            let Some(stack) = game.__horizon_mixins_bodymotion_stack_in(if off_hand {
+            let Some(stack) = game.stack_in(if off_hand {
                 super::shield::OFFHAND_SLOT
             } else {
                 game.selected
